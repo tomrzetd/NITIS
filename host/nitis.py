@@ -17,6 +17,7 @@ class Op(IntEnum):
     GPIO_MODE=16; GPIO_READ=17; SEQUENCE=18
     UART_OPEN=32; UART_CLOSE=33; UART_TX=34; UART_RX=35
     SPI_OPEN=48; SPI_CLOSE=49; SPI_ID=50; SPI_READ=51; SPI_SFDP=52
+    BK_SPI_ENTER=64; BK_UART_LINK=65; JL_KEY=66
 
 class NitisError(Exception):
     pass
@@ -102,7 +103,7 @@ def encode_sequence(steps):
     return bytes(data)
 
 class Device:
-    def __init__(self,port=None,*,transport=None,timeout=2.5):
+    def __init__(self,port=None,*,transport=None,timeout=5.0):
         if transport is None:
             import serial
             transport=serial.Serial(port,115200,timeout=0.05,write_timeout=1)
@@ -157,6 +158,16 @@ class Device:
             if not n:time.sleep(.005)
         return pos
     def uart_read(self,count=511):return self.call(Op.UART_RX,struct.pack("<H",count))
+    def bk_uart_link(self,cen=False,timeout_ms=3500):
+        self.call(Op.BK_UART_LINK,struct.pack("<BH",bool(cen),timeout_ms))
+    def bk_spi_enter(self):
+        result=self.call(Op.BK_SPI_ENTER)
+        if len(result)!=3:raise NitisError("invalid Beken JEDEC response")
+        return result
+    def jl_key(self,timeout_ms=3000):
+        result=self.call(Op.JL_KEY,struct.pack("<H",timeout_ms))
+        if result not in (b"\0",b"\1"):raise NitisError("invalid JL key result")
+        return result==b"\1"
     def spi_open(self,hz=1000000):self.call(Op.SPI_OPEN,struct.pack("<I",hz))
     def spi_close(self):self.call(Op.SPI_CLOSE)
     def spi_id(self):

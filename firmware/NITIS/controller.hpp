@@ -25,6 +25,10 @@ public:
   virtual void service()=0;
   virtual bool spi_open(uint32_t)=0;
   virtual void spi_close()=0;
+  // Fixed vendor adapters. Never erase or program flash.
+  virtual bool bk_spi_enter(uint8_t*){return false;}
+  virtual bool bk_uart_link(bool,uint16_t){return false;}
+  virtual int jl_key(uint16_t){return -1;}
   virtual bool spi_read(uint8_t cmd,uint32_t addr,uint8_t* dst,size_t len)=0;
 };
 class Controller {
@@ -71,7 +75,7 @@ public:
     const uint8_t* p=q.payload;const uint16_t n=q.len;
     if(q.op==INFO){
       if(n){error(r,BAD_ARG);return;}
-      const char info[]="NITIS 0.1.0 | N1 | GPIO,UARTRXTX,SEQ,SPI_READ | MANUAL_3V3";
+      const char info[]="NITIS 0.3.0 | N1 | GPIO,UARTRXTX,SEQ,SPI_READ,BK_UART,BK_SPI,JL_KEY | MANUAL_3V3";
       memcpy(r.payload+1,info,sizeof(info)-1);r.len=sizeof(info);return;
     }
     if(q.op==SAFE){if(n){error(r,BAD_ARG);return;}reset();return;}
@@ -90,7 +94,8 @@ public:
     switch(q.op){
       case PING:case GPIO_MODE:case GPIO_READ:case SEQUENCE:
       case UART_OPEN:case UART_CLOSE:case UART_TX:case UART_RX:
-      case SPI_OPEN:case SPI_CLOSE:case SPI_ID:case SPI_READ:case SPI_SFDP:break;
+      case SPI_OPEN:case SPI_CLOSE:case SPI_ID:case SPI_READ:case SPI_SFDP:
+      case BK_SPI_ENTER:case BK_UART_LINK:case JL_KEY:break;
       default:error(r,UNSUPPORTED);return;
     }
     if(!renew()){error(r,LOCKED);return;}
@@ -119,6 +124,26 @@ public:
         if(!uart){error(r,BAD_STATE);break;}
         if(n!=2 || !le16(p) || le16(p)>MAX_PAYLOAD-1){error(r,BAD_ARG);break;}
         r.len=uint16_t(1+h.uart_rx(r.payload+1,le16(p)));break;
+      case BK_SPI_ENTER:
+        if(n){error(r,BAD_ARG);break;}
+        h.safe();uart=spi=false;
+        if(h.bk_spi_enter(r.payload+1)){spi=true;r.len=4;}
+        else{reset();error(r,IO_ERROR);}
+        break;
+      case BK_UART_LINK:
+        if(n!=3 || p[0]>1 || le16(p+1)<100 || le16(p+1)>3500){error(r,BAD_ARG);break;}
+        h.safe();uart=spi=false;
+        if(h.bk_uart_link(p[0]!=0,le16(p+1)))uart=true;
+        else{reset();error(r,IO_ERROR);}
+        break;
+      case JL_KEY:{
+        if(n!=2 || le16(p)<100 || le16(p)>3000){error(r,BAD_ARG);break;}
+        h.safe();uart=spi=false;
+        int result=h.jl_key(le16(p));
+        reset();
+        if(result<0 || !h.connected())error(r,IO_ERROR);
+        else {r.payload[1]=uint8_t(result);r.len=2;return;}
+        break;}
       case SPI_OPEN:
         if(n!=4 || le32(p)<100000 || le32(p)>2000000){error(r,BAD_ARG);break;}
         h.spi_close();spi=h.spi_open(le32(p));if(!spi)error(r,IO_ERROR);

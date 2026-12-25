@@ -6,21 +6,27 @@ A programmable, open hardware workbench for reviving forgotten electronics.
 
 > Silicon never dies. It waits to be understood.
 
-## v0.1 alpha — what actually works in the source
+## v0.3 — vendor protocol bench preview
 
 | Capability | State |
 | --- | --- |
 | N1 binary request/reply, COBS, CRC16, bounded payload | Host tests pass |
 | Manual 3.3 V arm, SAFE, 5 s lease, pin allowlist | Host fake-HAL tests pass |
-| UART0 bridge, binary TX/RX, 4095-byte RX ring | Implemented, physical validation pending |
+| UART0 bridge, binary TX/RX, 16 KiB interrupt-driven RX ring | v0.1 physical loopback reported; v0.3 retest pending |
 | GPIO input/low/high/sample, bounded GPIO sequences | Implemented, physical validation pending |
 | SPI0 JEDEC, SFDP, 24-bit NOR reads; host two-pass backup | Implemented, physical validation pending |
 | Web Serial workbench and offline cache | Implemented, JS codec tests; browser/device integration pending |
 | Native Tk desktop and Python CLI | Implemented, API tests; GUI/device integration pending |
-| BK7252, BK7238, CH592F, JL AC6965A | Research profiles, **not** flash drivers |
-| SPI erase/write, NAND OOB/ECC, parallel flash, SWD/JTAG, I2C, PIO/DMA fast engine, Wi-Fi | Not implemented |
+| BK7252 / BK7238 UART | Experimental link + JEDEC + verified read-only backup |
+| BK7252 SPI boot mode | Experimental on-device reset/handshake, NOR read |
+| WCH CH592F | Direct PC USB ISP identify only |
+| JieLi | PIO USB_KEY + Windows PC SCSI INQUIRY; no flash loader |
+| Terminal | Dark green console, history, timestamp, HEX, copy/save RX, counters, desktop find |
+| SPI erase/write, NAND OOB/ECC, parallel flash, SWD/JTAG, I2C, DMA fast SPI engine, Wi-Fi | Not implemented |
 
-**No hardware results are implied by passing host tests.** This is a new implementation, not a direct port of UniFlash and not a modified copy of the initial experimental sketch. Arduino-Pico is an external build dependency. Existing firmware on a target is never erased by an N1 built-in command in this release.
+**No vendor hardware results are implied by passing host tests.**
+
+See [Vendor bench / wiring / CLI](docs/VENDOR-BENCH.md) for A9, WCH and JieLi before connecting a target.  This is a new implementation, not a direct port of UniFlash and not a modified copy of the initial experimental sketch. Arduino-Pico is an external build dependency. Existing firmware on a target is never erased by an N1 built-in command in this release.
 
 ## Quick start: Pico 2 W + Arduino IDE
 
@@ -115,7 +121,7 @@ py -3 host\cli.py --port COM8 --confirm-3v3 sfdp
 py -3 host\cli.py --port COM8 --confirm-3v3 backup chip.bin --size 0x200000
 ```
 
-The size here is **only an example for a verified 2 MiB chip**, not automatic detection. NITIS checks a plausible JEDEC ID and range ≤16 MiB, reads all bytes, repeats the full read and compares each chunk. It prints SHA-256 on success. Python writes a new .partial, then publishes via a no-clobber hard link on filesystems that support it (NTFS/ext4); on FAT/exFAT, keep the verified .partial and copy/rename manually after checking the result. Existing files are not overwritten. Repeated reads do not prove a valid restorable image if wiring, address mode or selected capacity is wrong. There is no restore/erase/write operation in v0.1.
+The size here is **only an example for a verified 2 MiB chip**, not automatic detection. NITIS checks a plausible JEDEC ID and range ≤16 MiB, reads all bytes, repeats the full read and compares each chunk. It prints SHA-256 on success. Python writes a new .partial, then publishes via a no-clobber hard link on filesystems that support it (NTFS/ext4); on FAT/exFAT, keep the verified .partial and copy/rename manually after checking the result. Existing files are not overwritten. Repeated reads do not prove a valid restorable image if wiring, address mode or selected capacity is wrong. There is no restore/erase/write operation in v0.3.
 
 ## Script/API
 
@@ -135,7 +141,7 @@ with Device("COM8") as d:
     ]))
 ```
 
-Host scripts can compose calls and vendor protocol adapters. Device sequence engine is bounded to 64 instructions, 250 ms per wait, 1000 ms total waits; no arbitrary Python, file or network access. GPIO LOW/release emulates a software open-drain control only on circuits verified suitable; hardware open-drain/level-shift protection is recommended. Delay is millisecond-scale, not deterministic nanosecond PIO timing yet. SAFE actions occur after at most the active bounded operation/USB handling, not an electrical emergency stop.
+Host scripts can compose calls and vendor protocol adapters. Device sequence engine is bounded to 64 instructions, 250 ms per wait, 1000 ms total waits; no arbitrary Python, file or network access. GPIO LOW/release emulates a software open-drain control only on circuits verified suitable; hardware open-drain/level-shift protection is recommended. Generic sequence delay is millisecond-scale; the fixed JL key uses PIO, not a general nanosecond sequence engine. SAFE actions occur after at most the active bounded operation/USB handling, not an electrical emergency stop.
 
 ## Development
 

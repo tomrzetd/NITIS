@@ -22,6 +22,9 @@ struct Fake : Hal {
   void service() override{}
   bool spi_open(uint32_t) override{s=true;return true;}
   void spi_close() override{s=false;}
+  bool bk_spi_enter(uint8_t* p) override{s=true;p[0]=0xef;p[1]=0x40;p[2]=0x15;return true;}
+  bool bk_uart_link(bool,uint16_t ms) override{u=true;this->ms+=ms;return true;}
+  int jl_key(uint16_t) override{return 1;}
   bool spi_read(uint8_t cmd,uint32_t addr,uint8_t* out,size_t n) override{
     last_cmd=cmd;last_addr=addr;
     for(size_t i=0;i<n;i++)out[i]=uint8_t(addr+i);
@@ -81,6 +84,13 @@ void controller(){
   err(c,request(SPI_READ,{0,0,0,1,1,0}),BAD_ARG);
   err(c,request(53),UNSUPPORTED);
   ok(c,request(SAFE));assert(!h.u && !h.s);
+  err(c,request(BK_SPI_ENTER),LOCKED);
+  ok(c,request(ARM,{'3','V','3'}));
+  err(c,request(BK_UART_LINK,{1,0,0}),BAD_ARG);
+  ok(c,request(BK_UART_LINK,{1,100,0}));assert(h.u&&!h.s);
+  r=call(c,request(BK_SPI_ENTER));assert(r.len==4&&r.payload[1]==0xef&&h.s&&!h.u);
+  r=call(c,request(JL_KEY,{100,0}));assert(r.len==2&&r.payload[0]==OK&&r.payload[1]==1&&!h.u&&!h.s);
+  err(c,request(JL_KEY,{100,0}),LOCKED);
   h.ms=0xffffff00;ok(c,request(ARM,{'3','V','3'}));h.ms+=4999;c.tick();assert(call(c,request(STATUS)).payload[1]);h.ms+=1;c.tick();assert(!call(c,request(STATUS)).payload[1]);
 }
 int main(){codec();controller();puts("C++ core: codec, bounds, lease wrap, disconnect, GPIO, UART, SPI passed");}

@@ -2,15 +2,23 @@
 import {Nitis,GPIO_PINS} from "./nitis.mjs";
 const $=id=>document.getElementById(id);
 let dev=null,working=false,uart=false,spi=false,armed=false,cancel=false,pollTimer=null,polling=false,safeRequested=false;
+let rxCount=0,txCount=0,rxSave=[],saved=0,history=[],histpos=0;
+const decoder=new TextDecoder();
+const counter=()=>{$("counter").textContent=`RX ${rxCount} B · TX ${txCount} B · 8N1`;};
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join(" ");
 function log(msg){const el=$("events");el.textContent=(el.textContent+"\n"+new Date().toLocaleTimeString()+" "+msg).slice(-8000);el.scrollTop=el.scrollHeight;}
-function append(data){const el=$("terminal");el.textContent=(el.textContent+new TextDecoder().decode(data)).slice(-60000);el.scrollTop=el.scrollHeight;}
+function append(data){const el=$("terminal");rxCount+=data.length;rxSave.push(data);saved+=data.length;
+  while(saved>16*1024*1024){saved-=rxSave.shift().length;}
+  el.textContent=(el.textContent+($("time").checked?"["+new Date().toLocaleTimeString()+"] ":"")+($("hexrx").checked?hex(data)+"\n":decoder.decode(data,{stream:true}))).slice(-60000);
+  if($("scroll").checked)el.scrollTop=el.scrollHeight;counter();}
+function download(data,name){const url=URL.createObjectURL(new Blob(data,{type:"application/octet-stream"}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}
+
 function controls(){
-  const active=!!dev&&!dev.failed,ready=active&&!working&&armed;
+  const active=!!dev&&!dev.failed,ready=active&&!working&&armed&&$("confirm").checked;
   $("connect").disabled=!!dev||working;$("disconnect").disabled=!dev||working;
   $("arm").disabled=!active||working||!$("confirm").checked;
   $("safe").disabled=!dev; // abort flag checked between backup chunks
-  for(const id of ["input","low","high","read","run","uartOpen","spiOpen"])$(id).disabled=!ready;
+  for(const id of ["input","low","high","read","run","uartOpen","spiOpen","bkspi","jlkey"])$(id).disabled=!ready;
   for(const id of ["uartClose","send"])$(id).disabled=!ready||!uart;
   for(const id of ["spiClose","jedec","sfdp","backup"])$(id).disabled=!ready||!spi;
   $("cancel").disabled=!working;
@@ -34,6 +42,7 @@ function poll(){
     if(dev&&!working&&!polling&&!dev.failed){
       polling=true;
       try{if(uart){const data=await dev.uartRead();if(data.length)append(data);}
+        if(spi&&!uart)await dev.call(5);
         if(!uart||Date.now()-(poll.last||0)>500){await sync();poll.last=Date.now();}}
       catch(e){log(e.message);uart=false;try{await sync();}catch{}}
       finally{polling=false;}
@@ -48,7 +57,7 @@ $("connect").onclick=()=>task(async()=>{
   catch(e){await d.close();throw e;}
 });
 $("disconnect").onclick=()=>task(async()=>{await waitPoll();clearTimeout(pollTimer);await dev.close();dev=null;armed=uart=spi=false;$("status").textContent="Disconnected";$("lease").textContent="Pins not armed";});
-$("confirm").onchange=controls;
+$("confirm").onchange=()=>{if(!$("confirm").checked&&armed&&dev)$("safe").click();controls();};
 $("arm").onclick=()=>task(async()=>{await waitPoll();await dev.arm($("confirm").checked);log("Session armed: manual voltage confirmation");});
 $("safe").onclick=async()=>{
   cancel=true;if(!dev)return;
@@ -67,14 +76,20 @@ $("read").onclick=()=>task(async()=>{await waitPoll();$("gpioResult").textConten
 $("run").onclick=()=>task(async()=>{await waitPoll();$("seqResult").textContent="Samples: "+JSON.stringify([...await dev.sequence(JSON.parse($("sequence").value))]);});
 $("uartOpen").onclick=()=>task(async()=>{await waitPoll();await dev.uartOpen(Number($("baud").value));log("UART opened");});
 $("uartClose").onclick=()=>task(async()=>{await waitPoll();await dev.uartClose();log("UART closed");});
-$("clear").onclick=()=>$("terminal").textContent="";
+$("clear").onclick=()=>{$("terminal").textContent="";rxCount=txCount=saved=0;rxSave=[];decoder.decode();counter();};
+$("copy").onclick=()=>navigator.clipboard.writeText($("terminal").textContent).catch(e=>log(e.message));
+$("saveRx").onclick=()=>download(rxSave,"nitis-uart-last16MiB.bin");
+$("hexrx").onchange=()=>decoder.decode();
+$("bkspi").onclick=()=>task(async()=>{await waitPoll();if(!$("cen").checked)throw Error("Confirm GP20 CEN wiring");if(!confirm("Verify SPI and CEN pinout; target separately powered and isolated."))return;const id=await dev.bkSpiEnter();if(id.length!==3)throw Error("Invalid JEDEC");$("vresult").textContent="BK SPI JEDEC "+hex(id)+"; use SPI Backup + verify with known capacity.";});
+$("jlkey").onclick=()=>task(async()=>{await waitPoll();if(!confirm("GP8 D+ clock / GP9 D− data through protected open-drain; target USB data isolated from PC, external pullups verified?"))return;const b=await dev.jlKey();$("vresult").textContent=b[0]===1?"Candidate ACK; hand off target USB to PC and use native JL INQUIRY.":"No ACK";});
+
 $("send").onclick=()=>task(async()=>{
   await waitPoll();const t=$("sendText").value,e=$("eol").value;let data;
   if(e==="hex"){const s=t.replace(/\s+/g,"");if(!/^(?:[0-9a-fA-F]{2})+$/.test(s))throw Error("invalid hex");data=Uint8Array.from(s.match(/../g),x=>parseInt(x,16));}
   else data=new TextEncoder().encode(t+({cr:"\r",lf:"\n",crlf:"\r\n",none:""}[e]));
-  if(data.length>512)throw Error("terminal send limited to 512 bytes");await dev.uartSend(data);$("sendText").value="";
+  if(data.length>512)throw Error("terminal send limited to 512 bytes");txCount+=await dev.uartSend(data);counter();if(t){history.push(t);if(history.length>100)history.shift();histpos=history.length;}$("sendText").value="";
 });
-$("sendText").onkeydown=e=>{if(e.key==="Enter"&&!$("send").disabled)$("send").click();};
+$("sendText").onkeydown=e=>{if(e.key==="Enter"&&!$("send").disabled)$("send").click();else if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();histpos=Math.min(history.length,Math.max(0,histpos+(e.key==="ArrowUp"?-1:1)));$("sendText").value=history[histpos]||"";}};
 $("spiOpen").onclick=()=>task(async()=>{await waitPoll();await dev.spiOpen(Number($("clock").value));log("SPI opened");});
 $("spiClose").onclick=()=>task(async()=>{await waitPoll();await dev.spiClose();});
 $("jedec").onclick=()=>task(async()=>{await waitPoll();$("spiResult").textContent="JEDEC: "+hex(await dev.spiId());});

@@ -1,11 +1,51 @@
 {
   "schema": 1,
   "profiles": [
-    {"id":"bk7252-a9","transport":"UART2","entry":"power-cycle then vendor handshake","status":"research","reference":"https://github.com/Apache02/a9-hello-world","notes":"PCB HB6_V1_0D211125: confirm TX/RX and voltage on actual board. No boot/flash driver yet."},
-    {"id":"bk7238-xh-wb3s","transport":"UART1","entry":"CEN reset/power-cycle then vendor handshake","status":"research","reference":"https://docs.libretiny.eu/boards/xh-wb3s/","notes":"P10 RX1/P11 TX1 for XH-WB3S only; confirm module. Not an executable profile."},
-    {"id":"ch592f","transport":"USB ISP / verify package and board","entry":"BOOT during USB connection per board","status":"research","reference":"https://github.com/openwch/ch592","notes":"Native USB host path or external host adapter needed; NITIS USB device port is occupied. Do not guess strap pin."},
-    {"id":"jl-ac6965a","transport":"USB download","entry":"vendor USB_KEY waveform","status":"research","reference":"https://github.com/kagaimiq/jl-uboot-tool/blob/main/docs/how-to-enter-uboot.md","notes":"Needs protected USB adapter/switch, signal verification and vendor protocol. Not a GPIO shortcut."},
-    {"id":"zte-f660","transport":"UART console","entry":"manual U-Boot interruption","status":"transport-only","notes":"User validated F660 serial console at 115200 8N1 previously; NITIS bridge itself not yet physical-tested. No NAND operations."},
-    {"id":"spi-nor","transport":"SPI mode 0","entry":"JEDEC 0x9F and optional SFDP 0x5A","status":"implemented-unverified-hardware","notes":"Known 3.3 V NOR only. Read 0x03 with 24-bit address, no write/erase, no 4-byte mode."}
+    {
+      "id": "bk7252-a9",
+      "transport": "UART2",
+      "entry": "power-cycle then vendor handshake",
+      "status": "experimental-driver",
+      "reference": "https://github.com/Apache02/a9-hello-world",
+      "notes": "UART2 Beken link, JEDEC, 4K backup; optional SPI boot entry. Confirm exact board and voltage."
+    },
+    {
+      "id": "bk7238-xh-wb3s",
+      "transport": "UART1",
+      "entry": "CEN reset/power-cycle then vendor handshake",
+      "status": "experimental-family-driver",
+      "reference": "https://docs.libretiny.eu/boards/xh-wb3s/",
+      "notes": "Beken UART protocol candidate; verify pinout and actual response, no hardware validation."
+    },
+    {
+      "id": "ch592f",
+      "transport": "USB ISP / verify package and board",
+      "entry": "BOOT during USB connection per board",
+      "status": "experimental-usb-identify",
+      "reference": "https://github.com/openwch/ch592",
+      "notes": "PC USB ISP A1 identity only, not Pico host or flash programming."
+    },
+    {
+      "id": "jl-ac6965a",
+      "transport": "USB download",
+      "entry": "vendor USB_KEY waveform",
+      "status": "experimental-key-and-probe",
+      "reference": "https://github.com/kagaimiq/jl-uboot-tool/blob/main/docs/how-to-enter-uboot.md",
+      "notes": "PIO open-drain key + PC Windows SCSI INQUIRY; no bundled RAM loader or flash operations."
+    },
+    {
+      "id": "zte-f660",
+      "transport": "UART console",
+      "entry": "manual U-Boot interruption",
+      "status": "transport-only",
+      "notes": "Previously validated F660 UART and v0.1 NITIS loopback separately; NITIS to F660 not yet tested."
+    },
+    {
+      "id": "spi-nor",
+      "transport": "SPI mode 0",
+      "entry": "JEDEC 0x9F and optional SFDP 0x5A",
+      "status": "implemented-unverified-hardware",
+      "notes": "Known 3.3 V NOR only. Read 0x03 with 24-bit address, no write/erase, no 4-byte mode."
+    }
   ]
 }

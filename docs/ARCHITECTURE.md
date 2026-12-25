@@ -4,11 +4,11 @@ NITIS uses a layered clean implementation:
 
 - **Protocol**: N1 framing and CRC. Same wire contract tested in C++, Python, JavaScript.
 - **Controller**: portable command decoder, state and bounds checks, disarm lease, GPIO allowlist, generic bounded sequence.
-- **HAL**: RP2350 / Arduino-Pico native SDK peripheral calls. Current implementation uses core 0 and polling. Separate SDA/SCL, PIO/DMA and multicore scheduling are future changes, not claimed features.
+- **HAL**: RP2350 / Arduino-Pico native SDK peripheral calls. Current implementation uses core 0, interrupt-driven UART RX and PIO for the experimental JL USB_KEY. I2C, DMA SPI and multicore scheduling remain future changes.
 - **Hosts**: Python serial API / CLI / Tk desktop and browser Web Serial API. No proprietary vendor tools included.
 - **Profiles**: portable metadata documents entry/transport and validation status. In future, bind board-specific straps and driver object to a verified physical voltage/pin map. Never treat a family-level profile as a board pinout.
 
-## Next: vendor entry / protocol
+## Vendor entry / protocol (v0.3 bench; see VENDOR-BENCH.md)
 
 1. First establish stable USB-UART and GPIO loopback on Pico 2 W. Measure reset/CEN/BOOT timing on a known target.
 2. BK7252 A9 – [reference](https://github.com/Apache02/a9-hello-world). UART2 and power-cycle entry are reported, confirm PCB-specific pads and waveform. Implement a separately tested request/response driver and image layout; do not assume BK7238 equivalence.
@@ -24,10 +24,10 @@ NITIS uses a layered clean implementation:
 - Parallel flash expander: external configurable address drivers/latches, bidirectional data bus, dedicated CE/OE/WE controls and independent OE gating. GPIO availability does not make Pico a direct 5 V programmer. Separate Vpp circuit needed only for verified devices requiring it, with hardware interlock. Address/data mapping, erase algorithms and timing must be device-specific.
 - PIO/DMA driver: resource ownership, no double relocation of PIO JMP targets, explicit state-machine/DMA teardown, hardware completion rather than FIFO-empty, timing based on actual clock; use supported RP2350 clock. Only after verified loopback add high-rate capture or flash transfers.
 
-## Development phases after v0.1
+## Development phases
 
 - v0.2: structured JEDEC/SFDP parser and capacity limits, CRC/hash backup manifest, physical NOR tests; only then guarded erase/write with page/sector boundary and readback checks.
-- v0.3: validated BK transport driver; CH592F and JL entry adapters after physical interface tests.
+- v0.3: experimental BK UART and SPI read-only adapters, direct PC WCH identify, JL USB_KEY and SCSI inquiry; physical vendor tests pending.
 - v0.4: richer profile-driven UI, device scripts and API fixtures, native packaging and Arduino upload integration.
 - v0.5: PIO/DMA bounded precision pulses, logic analyzer, I2C and SWD/JTAG.
 - v0.6: parallel flash board/schematic, adapters and per-chip electrical verification.
