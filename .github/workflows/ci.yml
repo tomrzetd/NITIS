@@ -40,6 +40,6 @@ jobs:
         run: arduino-cli compile --fqbn rp2040:rp2040:rpipico2w --output-dir build firmware/NITIS
       - uses: actions/upload-artifact@v4
         with:
-          name: nitis-pico2w-preview
+          name: nitis-v0.3-pico2w-preview
           path: build/*.uf2
           if-no-files-found: error

@@ -27,7 +27,7 @@ All replies start with one status byte: 0 OK, 1 bad argument, 2 locked, 3 invali
 | 01 | INFO | empty | ASCII version/features |
 | 02 | ARM | ASCII 3V3 | empty |
 | 03 | SAFE | empty | empty |
-| 04 | STATUS | empty | armed u8, UART u8, SPI u8, remaining lease ms u32, software RX drop count u32 |
+| 04 | STATUS | empty | armed u8, UART u8, SPI u8, remaining lease ms u32, UART RX drop/error count u32 |
 | 05 | PING | empty | empty |
 | 10 | GPIO_MODE | GP u8, mode u8 (0 input, 1 low, 2 high) | empty |
 | 11 | GPIO_READ | GP u8 | level u8 |
@@ -41,11 +41,14 @@ All replies start with one status byte: 0 OK, 1 bad argument, 2 locked, 3 invali
 | 32 | SPI_ID | empty | 3 bytes JEDEC |
 | 33 | SPI_READ | address u32, length u16 | 1–480 bytes |
 | 34 | SPI_SFDP | address u32, length u16 | 1–480 bytes |
+| 40 | BK_SPI_ENTER | empty; confirmed GP20 CEN wiring | JEDEC (3 bytes); SPI open |
+| 41 | BK_UART_LINK | CEN flag u8, timeout ms u16 (100–3500) | empty; UART open |
+| 42 | JL_KEY | timeout ms u16 (100–3000) | candidate ACK u8; pins released, disarmed |
 
-SPI read exclusively 0x03, SFDP 0x5a, JEDEC 0x9f. 24-bit bounds; no capacity inference or address-mode switching. 8-bit SPI mode 0. SPI clock may be rounded by hardware dividers. No raw unrestricted SPI command in this version.
+After SPI boot entry, SPI read exclusively 0x03, SFDP 0x5a, JEDEC 0x9f. 24-bit bounds; no capacity inference or address-mode switching. 8-bit SPI mode 0. SPI clock may be rounded by hardware dividers. No raw unrestricted SPI command in this version.
 
 Sequence instruction layout: [operation u8, GPIO u8, argument u16]. Op 0 mode (0..2), op 1 wait (GPIO must be 0, argument ≤250 ms), op 2 sample (argument 0). Maximum cumulative waits 1000 ms, maximum 64 instructions. Entire instruction stream validated before a GPIO operation. Output levels persist until changed or SAFE. Reserved pins cannot be selected. No rollback of completed electrical transitions on errors; aborted execution releases pins.
 
 ## Safety session
 
-Reset and USB disconnect/DTR loss (as reported by Arduino-Pico USB CDC) release pins. ARM starts/restarts a session only after host manually measures/acknowledges voltage. All recognized armed operations renew a five-second lease (including GPIO reads and UART polls); STATUS and INFO do not. No auto-arm. SAFE is always accepted without an armed session. Only fixed non-overlapping pin groups are managed. UART RX and SPI may be open simultaneously but heavy SPI/sequence can lose UART bits due to hardware FIFO limitations. The v0.1 polling implementation is not hard real-time. For guaranteed isolation, use independent hardware OE/power gating; software lease does not protect against firmware crash, wiring errors or external pullups.
+Reset and USB disconnect/DTR loss (as reported by Arduino-Pico USB CDC) release pins. ARM starts/restarts a session only after host manually measures/acknowledges voltage. All recognized armed operations renew a five-second lease (including GPIO reads and UART polls); STATUS and INFO do not. No auto-arm. SAFE is always accepted without an armed session. Only fixed non-overlapping pin groups are managed. UART RX now uses interrupts and a 16 KiB ring, but overflow/error still invalidates captures. Generic GPIO/sequence is not hard real-time. Vendor entry operations first release existing modes. JL key runs on PIO; USB host handoff is external. For guaranteed isolation, use independent hardware OE/power gating; software lease does not protect against firmware crash, wiring errors or external pullups.

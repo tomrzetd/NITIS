@@ -23,9 +23,12 @@ jobs:
       - run: python -m pip install -r host/requirements.txt pyinstaller==6.11.1
       - run: python -m unittest discover -s tests -v
       - run: python -c "import tkinter; import serial; print(tkinter.TkVersion)"
-      - run: python -m PyInstaller --noconfirm --onefile --windowed --name NITIS host/desktop.py
+      - name: Tk desktop smoke test
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python -c "import sys; sys.path.insert(0,'host'); from desktop import Desktop; app=Desktop(); app.update(); app.destroy()"
+      - run: python -m PyInstaller --noconfirm --onefile --windowed --collect-all libusb_package --name NITIS host/desktop.py
       - uses: actions/upload-artifact@v4
         with:
-          name: NITIS-desktop-${{ matrix.os }}
+          name: NITIS-v0.3-desktop-${{ matrix.os }}
           path: dist/NITIS*
           if-no-files-found: error

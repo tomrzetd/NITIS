@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-export const OP=Object.freeze({INFO:1,ARM:2,SAFE:3,STATUS:4,PING:5,GPIO_MODE:16,GPIO_READ:17,SEQUENCE:18,UART_OPEN:32,UART_CLOSE:33,UART_TX:34,UART_RX:35,SPI_OPEN:48,SPI_CLOSE:49,SPI_ID:50,SPI_READ:51,SPI_SFDP:52});
+export const OP=Object.freeze({INFO:1,ARM:2,SAFE:3,STATUS:4,PING:5,GPIO_MODE:16,GPIO_READ:17,SEQUENCE:18,UART_OPEN:32,UART_CLOSE:33,UART_TX:34,UART_RX:35,SPI_OPEN:48,SPI_CLOSE:49,SPI_ID:50,SPI_READ:51,SPI_SFDP:52,BK_SPI_ENTER:64,BK_UART_LINK:65,JL_KEY:66});
 const MAX=512, CAP=526;
 export const le16=n=>Uint8Array.of(n&255,n>>>8&255);
 export const le32=n=>Uint8Array.of(n&255,n>>>8&255,n>>>16&255,n>>>24&255);
@@ -90,7 +90,7 @@ export class Nitis{
     if(this.failed||!this.writer)throw Error("session uncertain; disconnect/reconnect");
     const seq=this.seq=(this.seq+1)&65535;
     const result=new Promise((resolve,reject)=>{
-      this.pending={seq,op:op|128,resolve,reject,timer:setTimeout(()=>this.fail(Error("N1 timeout; request not retried")),2500)};
+      this.pending={seq,op:op|128,resolve,reject,timer:setTimeout(()=>this.fail(Error("N1 timeout; request not retried")),5000)};
     });
     // Attach a handler immediately; USB write may finish after timeout.
     result.catch(()=>{});
@@ -120,6 +120,9 @@ export class Nitis{
       const n=read16(r);offset+=n;if(n===0)await new Promise(r=>setTimeout(r,5));
     }return offset;
   }
+  bkSpiEnter(){return this.call(OP.BK_SPI_ENTER);}
+  bkUartLink(cen=false,ms=3500){return this.call(OP.BK_UART_LINK,Uint8Array.of(cen?1:0,...le16(ms)));}
+  jlKey(ms=3000){return this.call(OP.JL_KEY,le16(ms));}
   spiOpen(hz){if(!Number.isInteger(hz)||hz<100000||hz>2000000)throw Error("invalid clock");return this.call(OP.SPI_OPEN,le32(hz));}
   spiClose(){return this.call(OP.SPI_CLOSE);}
   async spiId(){const id=await this.call(OP.SPI_ID);if(id.length!==3||id.every(b=>b===0)||id.every(b=>b===255))throw Error("no plausible JEDEC ID");return id;}
