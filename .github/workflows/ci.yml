@@ -1,0 +1,45 @@
+name: NITIS host and Pico build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: C++ controller tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -g -fsanitize=address,undefined -I firmware/NITIS tests/test_core.cpp -o /tmp/nitis-test
+          /tmp/nitis-test
+      - run: python -m unittest discover -s tests -v
+      - run: python -m py_compile host/*.py
+      - run: node tests/test_web.mjs
+      - run: node --check web/app.mjs
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install Arduino-Pico 6.5.0
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
+          arduino-cli core update-index
+          arduino-cli core install rp2040:rp2040@6.5.0
+      - name: Compile Pico 2 W
+        run: arduino-cli compile --fqbn rp2040:rp2040:rpipico2w --output-dir build firmware/NITIS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nitis-pico2w-preview
+          path: build/*.uf2
+          if-no-files-found: error

@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.spec
+*.elf
+*.uf2
+*.bin
+*.hex
+*.partial
+*.pt
+*.log
+.venv/
+.env
+.idea/
+.vscode/
