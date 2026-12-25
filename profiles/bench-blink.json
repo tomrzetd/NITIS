@@ -1,0 +1,11 @@
+[
+  {"op":"mode","pin":2,"mode":"low"},
+  {"op":"wait","ms":250},
+  {"op":"mode","pin":2,"mode":"high"},
+  {"op":"wait","ms":250},
+  {"op":"mode","pin":2,"mode":"low"},
+  {"op":"wait","ms":250},
+  {"op":"mode","pin":2,"mode":"high"},
+  {"op":"wait","ms":250},
+  {"op":"mode","pin":2,"mode":"input"}
+]
